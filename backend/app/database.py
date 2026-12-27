@@ -21,8 +21,7 @@ engine = create_engine(
     database_url,
     connect_args={
         "sslmode": "require",
-        "options": f"-c endpoint={os.getenv('DB_HOST', '').split('.')[0]}",
-    },
+      "options": "endpoint=ep-broad-snow-brfa44zl-pooler",}
     pool_pre_ping=True,
 )
 
