@@ -21,7 +21,7 @@ engine = create_engine(
     database_url,
     connect_args={
         "sslmode": "require",
-        "hostaddr": "54.255.77.99",
+        "options": f"-c endpoint={os.getenv('DB_HOST', '').split('.')[0]}",
     },
     pool_pre_ping=True,
 )
