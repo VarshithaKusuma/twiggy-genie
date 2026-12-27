@@ -73,7 +73,6 @@ app = FastAPI(
 @app.on_event("startup")
 def create_database_tables():
     Base.metadata.create_all(bind=engine)
-    seed_database()
 
 app.add_middleware(
     CORSMiddleware,
