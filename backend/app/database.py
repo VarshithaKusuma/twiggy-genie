@@ -7,10 +7,8 @@ from sqlalchemy.orm import sessionmaker
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATABASE_PATH = PROJECT_ROOT / "twiggy_genie.db"
 
-database_url = f"sqlite:///{DATABASE_PATH.as_posix()}"
-
 engine = create_engine(
-    database_url,
+    f"sqlite:///{DATABASE_PATH.as_posix()}",
     connect_args={"check_same_thread": False},
     pool_pre_ping=True,
 )
