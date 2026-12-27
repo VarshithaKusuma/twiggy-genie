@@ -1,11 +1,11 @@
-
+from app.seed import seed_database
 import traceback
 import json
 import os
 import hmac
 import re
 from pathlib import Path
-from app.seed import seed_database
+
 
 from fastapi import (
     FastAPI,
@@ -69,10 +69,10 @@ app = FastAPI(
     description="AI-powered food ordering assistant",
     version="1.0.0"
 )
-
 @app.on_event("startup")
 def create_database_tables():
     Base.metadata.create_all(bind=engine)
+    seed_database()
 
 app.add_middleware(
     CORSMiddleware,
