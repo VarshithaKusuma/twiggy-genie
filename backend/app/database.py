@@ -1,28 +1,24 @@
-import os
+
 from pathlib import Path
 
-from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL
+from sqlalchemy.orm import sessionmaker
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(PROJECT_ROOT / ".env")
+DATABASE_PATH = PROJECT_ROOT / "twiggy_genie.db"
 
-database_url = URL.create(
-    drivername="postgresql+psycopg",
-    username=os.getenv("DB_USER"),
-    password=os.getenv("DB_PASSWORD"),
-    host=os.getenv("DB_HOST"),
-    port=int(os.getenv("DB_PORT", "5432")),
-    database=os.getenv("DB_NAME", "twiggy_genie"),
-)
+database_url = f"sqlite:///{DATABASE_PATH.as_posix()}"
 
 engine = create_engine(
     database_url,
-    connect_args={
-        "sslmode": "require",
-      "options": "endpoint=ep-broad-snow-brfa44zl-pooler",}
+    connect_args={"check_same_thread": False},
     pool_pre_ping=True,
+)
+
+SessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=engine,
 )
 
 
