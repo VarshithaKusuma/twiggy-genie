@@ -1,3 +1,4 @@
+
 import traceback
 import json
 import os
@@ -149,16 +150,28 @@ def detect_explicit_allergens(message: str):
 
 def extract_explicit_budget_update(message: str):
     """
-    Update the budget only when the user explicitly asks
-    to change their saved budget preference.
+    Detect explicit requests to change the saved budget.
+
+    Supported examples:
+    - Change my budget to 250.
+    - Change my total budget to ₹250.
+    - Set my overall budget to 500.
+    - Update my budget to 1000 including delivery.
+    - My total budget is ₹250.
+    - My budget should be 300.
     """
 
-    patterns = [
-        r"\b(?:change|update|set)\s+(?:my\s+)?budget(?:\s+preference)?\s+(?:to|at)\s*(?:₹|rs\.?\s*)?([0-9][0-9,]*)\b",
-        r"\b(?:change|update|set)\s+(?:my\s+)?budget\s+(?:to|at)\s*(?:₹|rs\.?\s*)?([0-9][0-9,]*)\b",
-    ]
+    text = message.lower().replace(",", "")
 
-    text = message.lower()
+    patterns = [
+        r"\b(?:change|update|set)\s+(?:my\s+)?(?:(?:total|overall)\s+)?budget(?:\s+preference)?\s+(?:to|at|of)\s*(?:₹|rs\.?\s*)?([0-9]+(?:\.[0-9]+)?)\b",
+
+        r"\b(?:change|update|set)\s+(?:my\s+)?budget\s+(?:to|at|of)\s*(?:₹|rs\.?\s*)?([0-9]+(?:\.[0-9]+)?)\b",
+
+        r"\bmy\s+(?:(?:total|overall)\s+)?budget(?:\s+preference)?\s+(?:is|should\s+be|will\s+be)\s*(?:₹|rs\.?\s*)?([0-9]+(?:\.[0-9]+)?)\b",
+
+        r"\bbudget\s*:\s*(?:₹|rs\.?\s*)?([0-9]+(?:\.[0-9]+)?)\b",
+    ]
 
     for pattern in patterns:
         match = re.search(
@@ -168,12 +181,14 @@ def extract_explicit_budget_update(message: str):
         )
 
         if match:
-            amount = float(
-                match.group(1).replace(",", "")
-            )
+            try:
+                amount = float(match.group(1))
 
-            if 0 < amount <= 100000:
-                return amount
+                if 0 < amount <= 100000:
+                    return amount
+
+            except (ValueError, TypeError):
+                continue
 
     return None
 
@@ -422,6 +437,8 @@ def login(request: LoginRequest):
                 "budget": user.budget
             }
         }
+
+
 # --------------------------------------------------
 # CURRENT USER PROFILE
 # --------------------------------------------------
@@ -704,6 +721,8 @@ def cancel_customer_order(
             )
 
         return result
+
+
 # --------------------------------------------------
 # INTERNAL ORDER STATUS SIMULATOR
 # --------------------------------------------------
@@ -776,47 +795,95 @@ async def chat_with_genie(
     current_user: User = Depends(get_current_user)
 ):
     try:
-        # Detect explicitly mentioned allergies.
+        # Detect explicit allergy updates.
         detected_allergens = detect_explicit_allergens(
             request.message
         )
 
-        # Detect an explicit request to change the saved budget.
+        # Detect explicit saved-budget updates.
         requested_budget = extract_explicit_budget_update(
             request.message
         )
 
+        # --------------------------------------------------
+        # SAVE EXPLICIT PROFILE CHANGES
+        # --------------------------------------------------
+
         if detected_allergens or requested_budget is not None:
+
             with Session(engine) as session:
+
                 db_user = session.get(
                     User,
                     current_user.id
                 )
 
-                if db_user:
-                    # Preserve existing allergies.
-                    if detected_allergens:
-                        existing_allergens = normalize_allergens(
-                            db_user.allergens
-                        )
+                if not db_user:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="User profile not found"
+                    )
 
-                        updated_allergens = (
-                            existing_allergens | detected_allergens
-                        )
+                # Preserve existing allergies.
+                if detected_allergens:
 
-                        db_user.allergens = ",".join(
-                            sorted(updated_allergens)
-                        )
+                    existing_allergens = normalize_allergens(
+                        db_user.allergens
+                    )
 
-                    # Update budget only when explicitly requested.
-                    if requested_budget is not None:
-                        db_user.budget = requested_budget
+                    updated_allergens = (
+                        existing_allergens | detected_allergens
+                    )
 
-                    session.commit()
+                    db_user.allergens = ",".join(
+                        sorted(updated_allergens)
+                    )
+
+                # Save the explicitly requested budget.
+                if requested_budget is not None:
+                    db_user.budget = requested_budget
+
+                session.commit()
+                session.refresh(db_user)
+
+                updated_profile = {
+                    "id": db_user.id,
+                    "name": db_user.name,
+                    "city": db_user.city,
+                    "diet": db_user.diet,
+                    "allergens": sorted(
+                        normalize_allergens(db_user.allergens)
+                    ),
+                    "budget": db_user.budget
+                }
+
+                # Return immediately for a budget update.
+                # Do not send this request to Gemini.
+                if requested_budget is not None:
+
+                    return {
+                        "success": True,
+                        "user": db_user.name,
+                        "response": (
+                            f"Your total budget has been updated "
+                            f"successfully to ₹{db_user.budget:.2f}. "
+                            f"This is your saved budget preference."
+                        ),
+                        "message": (
+                            f"Your budget is now ₹{db_user.budget:.2f}."
+                        ),
+                        "profile_updated": True,
+                        "profile": updated_profile
+                    }
+
+        # --------------------------------------------------
+        # NORMAL GEMINI CHAT
+        # --------------------------------------------------
 
         result = await run_agent(
             message=request.message,
-            user_token=credentials.credentials
+            user_token=credentials.credentials,
+            user_budget=current_user.budget
         )
 
         return {
@@ -825,11 +892,16 @@ async def chat_with_genie(
             **result
         }
 
+    except HTTPException:
+        raise
+
     except Exception as error:
+
         print("\n========== GEMINI CHAT ERROR ==========")
         traceback.print_exception(error)
 
         if isinstance(error, BaseExceptionGroup):
+
             for index, sub_error in enumerate(
                 error.exceptions,
                 start=1
