@@ -1,4 +1,4 @@
-from app.seed import seed_database
+
 import traceback
 import json
 import os
@@ -72,8 +72,6 @@ app = FastAPI(
 @app.on_event("startup")
 def create_database_tables():
     Base.metadata.create_all(bind=engine)
-    seed_database()
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
