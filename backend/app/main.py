@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.eval_routes import router as eval_router
 from app.database import engine, test_database_connection
 from app.models import (
+    Base,
     User,
     Restaurant,
     Dish,
@@ -66,6 +67,22 @@ app = FastAPI(
     title="Twiggy Genie API",
     description="AI-powered food ordering assistant",
     version="1.0.0"
+)
+
+@app.on_event("startup")
+def create_database_tables():
+    Base.metadata.create_all(bind=engine)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "https://twiggy-genie-theta-taupe.vercel.app",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.add_middleware(
