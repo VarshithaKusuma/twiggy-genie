@@ -12,17 +12,17 @@ database_url = URL.create(
     drivername="postgresql+psycopg",
     username=os.getenv("DB_USER"),
     password=os.getenv("DB_PASSWORD"),
-    host=os.getenv("DB_HOST", "localhost"),
+    host=os.getenv("DB_HOST"),
     port=int(os.getenv("DB_PORT", "5432")),
     database=os.getenv("DB_NAME", "twiggy_genie"),
-    query={
-        "sslmode": "require",
-        "hostaddr": "54.255.77.99",
-    },
 )
 
 engine = create_engine(
     database_url,
+    connect_args={
+        "sslmode": "require",
+        "hostaddr": "54.255.77.99",
+    },
     pool_pre_ping=True,
 )
 
